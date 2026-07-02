@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulação M/M/c — Lanchonete CTC/UFSC</title>
+<style>
+  :root{
+    --bg:#eef1f4; --panel:#ffffff; --ink:#16202b; --muted:#5e6b78;
+    --line:#cfd6de; --grid:#e4e9ef;
+    --c1:#c0492f; --c2:#2f66d0; --c3:#1f8a5b;
+    --alerta:#b5341f;
+    --mono:"IBM Plex Mono","SF Mono",ui-monospace,Menlo,Consolas,monospace;
+    --sans:"IBM Plex Sans","Segoe UI",system-ui,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.45}
+
+  header{background:#fff;border-bottom:2px solid var(--ink);padding:22px clamp(16px,4vw,44px)}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+  h1{font-size:clamp(20px,3vw,30px);font-weight:700;letter-spacing:-.01em}
+  .sub{margin-top:7px;max-width:82ch;color:var(--muted);font-size:14px}
+
+  main{width:min(1280px,calc(100% - 28px));margin:20px auto 56px;display:grid;gap:16px}
+
+  .panel{background:var(--panel);border:1px solid var(--line)}
+  .phead{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:13px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .phead h2{font-size:12.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;
+    font-family:var(--mono);color:var(--muted)}
+
+  .top{display:grid;grid-template-columns:minmax(270px,340px) 1fr;gap:16px;align-items:start}
+  @media(max-width:920px){.top{grid-template-columns:1fr}}
+
+  /* controles */
+  .ctrl{padding:16px;display:grid;gap:18px}
+  .field label{display:flex;justify-content:space-between;align-items:baseline;
+    font-size:13px;font-weight:600;margin-bottom:8px}
+  .field .v{font-family:var(--mono);color:var(--c1);font-size:14px}
+  .field .hint{font-size:11.5px;color:var(--muted);margin-top:6px}
+  input[type=range]{width:100%;accent-color:var(--ink)}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line)}
+  .seg button{border:0;border-right:1px solid var(--line);background:#fff;padding:10px 0;
+    cursor:pointer;font-family:var(--mono);font-weight:600;font-size:15px;color:var(--muted);transition:.12s}
+  .seg button:last-child{border-right:0}
+  .seg button.active{background:var(--ink);color:#fff}
+  .run{width:100%;border:0;background:var(--c1);color:#fff;padding:12px;font-size:14px;
+    font-weight:600;cursor:pointer;transition:.12s}
+  .run:hover{background:#a23d27}
+
+  /* métricas */
+  .metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--line)}
+  .m{background:#fbfcfd;padding:13px 12px}
+  .m .lab{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .m .val{font-size:24px;font-weight:700;margin-top:5px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .m .un{font-size:11.5px;color:var(--muted);font-weight:400}
+  .m .teo{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:4px;border-top:1px dashed var(--line);padding-top:4px}
+  .m .teo b{color:#2f66d0}
+  @media(max-width:980px){.metrics{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:560px){.metrics{grid-template-columns:repeat(2,1fr)}}
+
+  .badge{display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;
+    font-weight:600;padding:5px 10px;border:1px solid;border-radius:2px}
+  .badge.ok{color:#1f8a5b;border-color:#9fd3ba;background:#eef8f2}
+  .badge.crit{color:#9a5a12;border-color:#e0c089;background:#fbf3e3}
+  .badge.bad{color:var(--alerta);border-color:#e0a79c;background:#fbeae6}
+
+  /* gráficos */
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:920px){.charts{grid-template-columns:1fr}}
+  .cwrap{padding:16px}
+  canvas{width:100%;height:auto;display:block}
+
+  /* simulação esquemática */
+  .lanes{padding:16px;display:grid;gap:14px}
+  .lane{border:1px solid var(--line);background:#fafbfc;position:relative}
+  .lane-head{display:flex;align-items:center;gap:14px;padding:9px 13px;border-bottom:1px solid var(--line);
+    background:#fff;flex-wrap:wrap}
+  .lane-tag{font-family:var(--mono);font-weight:700;font-size:13px;padding:3px 9px;color:#fff;border-radius:2px}
+  .stat{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+  .stat b{color:var(--ink);font-weight:600}
+  .lane-body{display:grid;grid-template-columns:1fr 220px;min-height:118px}
+  @media(max-width:680px){.lane-body{grid-template-columns:1fr}}
+
+  .qzone{padding:12px;border-right:1px dashed var(--line);position:relative;overflow:hidden}
+  .qzone .qlabel{position:absolute;top:6px;left:12px;font-family:var(--mono);font-size:10px;
+    letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .qtokens{display:flex;flex-wrap:wrap;gap:7px;align-content:flex-start;margin-top:22px}
+  .token{display:flex;flex-direction:column;align-items:center;gap:1px}
+  .token svg{display:block}
+  .token .tid{font-family:var(--mono);font-size:8px;color:var(--muted);line-height:1}
+  .more{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--muted);
+    align-self:center;padding:3px 7px;border:1px dashed var(--line);border-radius:2px}
+
+  .servers{padding:12px;display:grid;gap:8px;align-content:start}
+  .srv{border:1px solid var(--line);background:#fff;border-radius:2px;padding:7px 9px}
+  .srv.off{opacity:.4}
+  .srv .stop{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:5px}
+  .srv .bar{height:7px;background:var(--grid);border-radius:2px;overflow:hidden}
+  .srv .fill{height:100%;width:0;transition:width .45s linear}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{padding:10px 13px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+  th:first-child,td:first-child{text-align:left}
+  th{font-family:var(--mono);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  tbody tr:last-child td{border-bottom:0}
+  td.scn{font-weight:600}
+  td.teo{color:#2f66d0;font-size:12px}
+  td.delta{font-size:12px;color:var(--muted)}
+
+  .foot{font-family:var(--mono);font-size:11px;color:var(--muted);padding:4px 2px}
+  .legend{display:flex;gap:18px;flex-wrap:wrap}
+  .legend-item{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+  @keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">Probabilidade e Processos Estocásticos · UFSC</div>
+  <h1>Simulação de Filas M/M/c — Lanchonete do CTC</h1>
+  <p class="sub">Modelo de eventos discretos com chegadas de Poisson e atendimento exponencial.
+     Compare o desempenho para 1, 2 ou 3 postos. Cada métrica exibe o valor simulado e o
+     valor analítico (Erlang-C) para validação.</p>
+</header>
+
+<main>
+  <!-- CONTROLES + MÉTRICAS -->
+  <section class="top">
+    <div class="panel">
+      <div class="phead"><h2>Parâmetros</h2></div>
+      <div class="ctrl">
+        <div class="field">
+          <label>Cenário exibido <span class="v" id="vC">Cenário 1</span></label>
+          <div class="seg" id="segC">
+            <button data-c="1" class="active">Cen. 1</button>
+            <button data-c="2">Cen. 2</button>
+            <button data-c="3">Cen. 3 (+30%)</button>
+          </div>
+          <p class="hint">Cen. 3 = 1 atendente com 30% mais clientes (λ×1,3).</p>
+        </div>
+        <div class="field">
+          <label>Taxa de chegada λ <span class="v"><span id="vL">2,565</span> /min</span></label>
+          <input id="lam" type="range" min="0.5" max="5" step="0.005" value="2.565">
+          <p class="hint">Clientes que chegam por minuto (Poisson).</p>
+        </div>
+        <div class="field">
+          <label>Taxa de atendimento μ <span class="v"><span id="vM">3,206</span> /min</span></label>
+          <input id="mu" type="range" min="0.5" max="6" step="0.005" value="3.206">
+          <p class="hint">Clientes atendidos por minuto, por posto.</p>
+        </div>
+        <div class="field">
+          <label>Replicações <span class="v" id="vR">10</span></label>
+          <input id="rep" type="range" min="3" max="40" step="1" value="10">
+          <p class="hint">Médias calculadas sobre N execuções independentes.</p>
+        </div>
+        <button class="run" id="run">▶ Recalcular simulação</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="phead">
+        <h2>Indicadores — cenário selecionado</h2>
+        <span class="badge ok" id="badge">Estável</span>
+      </div>
+      <div class="metrics">
+        <div class="m">
+          <div class="lab">Utilização ρ</div>
+          <div class="val" id="mRho">—</div>
+          <div class="teo">teo: <b id="mRhoT">—</b></div>
+        </div>
+        <div class="m">
+          <div class="lab">Atendidos</div>
+          <div class="val" id="mServ">—</div>
+          <div class="un">por hora</div>
+        </div>
+        <div class="m">
+          <div class="lab">Espera Wq</div>
+          <div class="val" id="mWq">—</div>
+          <div class="un">min</div>
+          <div class="teo">teo: <b id="mWqT">—</b> min</div>
+        </div>
+        <div class="m">
+          <div class="lab">Sistema Ws</div>
+          <div class="val" id="mWs">—</div>
+          <div class="un">min</div>
+          <div class="teo">teo: <b id="mWsT">—</b> min</div>
+        </div>
+        <div class="m">
+          <div class="lab">Fila Lq</div>
+          <div class="val" id="mLq">—</div>
+          <div class="un">clientes</div>
+          <div class="teo">teo: <b id="mLqT">—</b></div>
+        </div>
+        <div class="m">
+          <div class="lab">P(espera) Erlang-C</div>
+          <div class="val" id="mPw">—</div>
+          <div class="un">%</div>
+          <div class="teo">prob. de aguardar na fila</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GRÁFICOS DE BARRAS -->
+  <section class="charts">
+    <div class="panel">
+      <div class="phead">
+        <h2>Tempo médio de espera (Wq)</h2>
+        <div class="legend">
+          <span class="legend-item"><span class="dot" style="background:var(--c1)"></span>Cen.1 M/M/1</span>
+          <span class="legend-item"><span class="dot" style="background:var(--c2)"></span>Cen.2 M/M/2</span>
+          <span class="legend-item"><span class="dot" style="background:var(--c3)"></span>Cen.3 M/M/1+30%</span>
+        </div>
+      </div>
+      <div class="cwrap"><canvas id="chWq" width="760" height="340"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="phead">
+        <h2>Clientes na fila (Lq)</h2>
+        <div class="legend">
+          <span class="legend-item"><span class="dot" style="background:var(--c1)"></span>Cen.1 M/M/1</span>
+          <span class="legend-item"><span class="dot" style="background:var(--c2)"></span>Cen.2 M/M/2</span>
+          <span class="legend-item"><span class="dot" style="background:var(--c3)"></span>Cen.3 M/M/1+30%</span>
+        </div>
+      </div>
+      <div class="cwrap"><canvas id="chLq" width="760" height="340"></canvas></div>
+    </div>
+  </section>
+
+  <!-- GRÁFICO DE SENSIBILIDADE -->
+  <section class="panel">
+    <div class="phead">
+      <h2>Sensibilidade — Wq × Taxa de chegada λ (teórico M/M/c)</h2>
+      <div class="legend">
+        <span class="legend-item"><span class="dot" style="background:var(--c1)"></span>M/M/1</span>
+        <span class="legend-item"><span class="dot" style="background:var(--c2)"></span>M/M/2</span>
+        <span class="legend-item"><span class="dot" style="background:#888"></span>M/M/3 (ref.)</span>
+        <span class="legend-item"><span style="font-size:13px">✕</span> ponto de operação</span>
+      </div>
+    </div>
+    <div class="cwrap"><canvas id="chSens" width="1200" height="360"></canvas></div>
+  </section>
+
+  <!-- SIMULAÇÃO ESQUEMÁTICA -->
+  <section class="panel">
+    <div class="phead"><h2>Simulação esquemática em paralelo</h2><span class="badge ok">Cen.1 M/M/1 · Cen.2 M/M/2 · Cen.3 M/M/1+30% clientes</span></div>
+    <div class="lanes" id="lanes"></div>
+  </section>
+
+  <!-- TABELA COMPARATIVA -->
+  <section class="panel">
+    <div class="phead"><h2>Comparativo de cenários — Simulado vs Teórico</h2></div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Cenário</th>
+            <th>ρ</th>
+            <th>λ (arr/min)</th>
+            <th>Atendidos</th>
+            <th>Wq sim (min)</th>
+            <th>Wq teo (min)</th>
+            <th>Δ Wq</th>
+            <th>Lq sim</th>
+            <th>Lq teo</th>
+            <th>P(espera)</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="foot">Eventos discretos · disciplina FIFO · servidores idênticos · valores teóricos via Erlang-C</p>
+</main>
+
+<script>
+"use strict";
+const HORIZONTE = 60;
+
+// Cenário 3: 1 atendente com 30% a mais de clientes
+const CENARIOS = [
+  {idx:1, c:1, lamMult:1.0, nome:"M/M/1 (1 posto)",           cor:"#c0492f"},
+  {idx:2, c:2, lamMult:1.0, nome:"M/M/2 (2 postos)",          cor:"#2f66d0"},
+  {idx:3, c:1, lamMult:1.3, nome:"M/M/1 +30% clientes (1 posto)", cor:"#1f8a5b"},
+];
+
+const estado = {lambda:2.565, mu:3.206, replicas:10, c:1, resultados:[]};
+
+const expo = m => -m * Math.log(1 - Math.random());
+const fmt  = (x, d=1) => x.toLocaleString("pt-BR", {minimumFractionDigits:d, maximumFractionDigits:d});
+const fmtP = x => (x*100).toLocaleString("pt-BR", {minimumFractionDigits:1, maximumFractionDigits:1});
+
+// ── Fórmulas teóricas M/M/c ───────────────────────────────────────────────
+function fat(n){ let r=1; for(let i=2;i<=n;i++) r*=i; return r; }
+
+function mmcTeoria(lam, mu, c){
+  const rho = lam / (c * mu);
+  if(rho >= 1) return null;
+  // P0
+  let soma = 0;
+  for(let k=0; k<c; k++) soma += Math.pow(lam/mu, k) / fat(k);
+  soma += Math.pow(lam/mu, c) / (fat(c) * (1 - rho));
+  const P0 = 1 / soma;
+  // Erlang-C: P(espera)
+  const Pw = Math.pow(lam/mu, c) * P0 / (fat(c) * (1 - rho));
+  const Lq = Pw * rho / (1 - rho);
+  const Wq = Lq / lam;
+  const Ws = Wq + 1/mu;
+  const Ls = lam * Ws;
+  return {rho, P0, Pw, Lq, Wq, Ws, Ls};
+}
+
+// ── Simulação (uma replicação) ────────────────────────────────────────────
+function simularUma(c, lam, mu){
+  const tChegada = 1/lam, tServico = 1/mu;
+  const servers = Array(c).fill(0);
+  const esperas = [], sistemas = [];
+  let atendidos = 0, t = 0;
+  while(t < HORIZONTE){
+    t += expo(tChegada);
+    if(t >= HORIZONTE) break;
+    let k = 0;
+    for(let i=1; i<servers.length; i++) if(servers[i] < servers[k]) k = i;
+    const inicio = Math.max(t, servers[k]);
+    const fim    = inicio + expo(tServico);
+    servers[k]   = fim;
+    esperas.push(inicio - t);
+    if(fim <= HORIZONTE){ atendidos++; sistemas.push(fim - t); }
+  }
+  const media = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
+  const wq = media(esperas), ws = media(sistemas);
+  return {atendidos, wq, ws, Lq:lam*wq, Ls:lam*ws, rho:lam/(c*mu)};
+}
+
+function rodarCenario(cen){
+  const lam = estado.lambda * cen.lamMult;
+  const reps = Array.from({length:estado.replicas}, ()=>simularUma(cen.c, lam, estado.mu));
+  const med  = k => reps.reduce((s,r)=>s+r[k], 0) / reps.length;
+  const std  = k => { const m=med(k); return Math.sqrt(reps.reduce((s,r)=>s+(r[k]-m)**2,0)/(reps.length-1)); };
+  const t = mmcTeoria(lam, estado.mu, cen.c);
+  return {
+    idx:cen.idx, c:cen.c, lamMult:cen.lamMult, nome:cen.nome, cor:cen.cor, teoria:t,
+    lam,
+    atendidos:med("atendidos"),
+    wq:med("wq"), wq_std:std("wq"),
+    ws:med("ws"), ws_std:std("ws"),
+    Lq:med("Lq"), Lq_std:std("Lq"),
+    rho:lam/(cen.c*estado.mu)
+  };
+}
+
+function recalcular(){
+  estado.resultados = CENARIOS.map(rodarCenario);
+  atualizarMetricas();
+  desenharGraficos();
+  graficoSensibilidade(document.getElementById("chSens"));
+  preencherTabela();
+  reiniciarSim();
+}
+
+function atual(){ return estado.resultados.find(r=>r.idx===estado.c); }
+
+function atualizarMetricas(){
+  const r = atual();
+  const t = r.teoria;
+  document.getElementById("mRho").textContent  = fmt(r.rho, 2);
+  document.getElementById("mServ").textContent = fmt(r.atendidos, 0);
+  document.getElementById("mWq").textContent   = fmt(r.wq, 2);
+  document.getElementById("mWs").textContent   = fmt(r.ws, 2);
+  document.getElementById("mLq").textContent   = fmt(r.Lq, 2);
+  document.getElementById("vC").textContent    = "Cenário " + estado.c;
+
+  document.getElementById("mRhoT").textContent = t ? fmt(t.rho, 2)  : "N/A";
+  document.getElementById("mWqT").textContent  = t ? fmt(t.Wq, 2)   : "N/A";
+  document.getElementById("mWsT").textContent  = t ? fmt(t.Ws, 2)   : "N/A";
+  document.getElementById("mLqT").textContent  = t ? fmt(t.Lq, 2)   : "N/A";
+  document.getElementById("mPw").textContent   = t ? fmtP(t.Pw)     : "N/A";
+
+  const badge = document.getElementById("badge");
+  badge.className = "badge " + (r.rho>=1 ? "bad" : r.rho>=0.75 ? "crit" : "ok");
+  badge.textContent = r.rho>=1 ? "Inviável (ρ≥1)" : r.rho>=0.75 ? "Estável, crítico" : "Estável";
+  document.querySelectorAll("#segC button").forEach(b=>
+    b.classList.toggle("active", +b.dataset.c===estado.c));
+}
+
+// ── Gráfico de barras com erro (IC) ──────────────────────────────────────
+function barras(canvas, vals, titulo){
+  const ctx = canvas.getContext("2d");
+  const W=canvas.width, H=canvas.height, pad=52;
+  const maxV = Math.max(...vals.map(v=>v.valor + (v.std||0)), 0.001);
+  ctx.clearRect(0,0,W,H); ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,H);
+
+  // grade
+  ctx.strokeStyle="#e4e9ef"; ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){
+    const y=H-pad-(i/4)*(H-pad-44);
+    ctx.beginPath(); ctx.moveTo(pad,y); ctx.lineTo(W-16,y); ctx.stroke();
+    ctx.fillStyle="#9aa7b3"; ctx.font="600 11px IBM Plex Mono,monospace";
+    ctx.textAlign="right";
+    ctx.fillText(fmt(maxV*i/4,2), pad-6, y+4);
+  }
+  ctx.strokeStyle="#cfd6de"; ctx.beginPath();
+  ctx.moveTo(pad,28); ctx.lineTo(pad,H-pad); ctx.lineTo(W-16,H-pad); ctx.stroke();
+  ctx.fillStyle="#5e6b78"; ctx.font="600 12px IBM Plex Mono,monospace";
+  ctx.textAlign="left"; ctx.fillText(titulo, pad, 20);
+
+  const bw=(W-pad-40)/vals.length - 28;
+  vals.forEach((it,i)=>{
+    const x  = pad+20+i*(bw+28);
+    const bh = Math.max(0, (it.valor/maxV)*(H-pad-54));
+    const y  = H-pad-bh;
+
+    // barra
+    ctx.fillStyle=it.cor; ctx.fillRect(x, y, bw, bh);
+
+    // barra teórica (linha horizontal tracejada)
+    if(it.teo != null && it.teo >= 0){
+      const yt = H - pad - (it.teo/maxV)*(H-pad-54);
+      ctx.save();
+      ctx.strokeStyle="#000"; ctx.lineWidth=2; ctx.setLineDash([5,4]);
+      ctx.beginPath(); ctx.moveTo(x-4,yt); ctx.lineTo(x+bw+4,yt); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // barra de erro (IC 95% ≈ ±1.96σ/√n)
+    if(it.std > 0){
+      const ic = 1.96 * it.std / Math.sqrt(estado.replicas);
+      const icH = (ic/maxV)*(H-pad-54);
+      const mid = x + bw/2;
+      ctx.strokeStyle="#333"; ctx.lineWidth=1.5;
+      ctx.beginPath();
+      ctx.moveTo(mid, Math.max(4, y-icH));
+      ctx.lineTo(mid, Math.min(H-pad, y+icH));
+      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(mid-5, Math.max(4,y-icH)); ctx.lineTo(mid+5, Math.max(4,y-icH)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(mid-5, Math.min(H-pad,y+icH)); ctx.lineTo(mid+5, Math.min(H-pad,y+icH)); ctx.stroke();
+    }
+
+    // rótulo valor
+    ctx.fillStyle="#16202b"; ctx.font="700 13px IBM Plex Mono,monospace";
+    ctx.textAlign="center";
+    ctx.fillText(it.rotulo, x+bw/2, Math.max(16, y-12));
+    ctx.fillStyle="#5e6b78"; ctx.font="600 11px IBM Plex Mono,monospace";
+    ctx.fillText(it.label, x+bw/2, H-pad+18);
+    ctx.textAlign="left";
+  });
+
+  // legenda tracejada
+  ctx.save();
+  ctx.strokeStyle="#000"; ctx.lineWidth=2; ctx.setLineDash([5,4]);
+  ctx.beginPath(); ctx.moveTo(W-130,14); ctx.lineTo(W-110,14); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle="#5e6b78"; ctx.font="600 11px IBM Plex Mono,monospace";
+  ctx.fillText("teórico", W-106, 18);
+  ctx.restore();
+}
+
+function desenharGraficos(){
+  barras(document.getElementById("chWq"),
+    estado.resultados.map(r=>({c:r.idx, cor:r.cor, valor:r.wq, std:r.wq_std,
+      teo: r.teoria ? r.teoria.Wq : null, rotulo:fmt(r.wq,2),
+      label:"Cen."+r.idx})), "minutos");
+  barras(document.getElementById("chLq"),
+    estado.resultados.map(r=>({c:r.idx, cor:r.cor, valor:r.Lq, std:r.Lq_std,
+      teo: r.teoria ? r.teoria.Lq : null, rotulo:fmt(r.Lq,2),
+      label:"Cen."+r.idx})), "clientes");
+}
+
+// ── Gráfico de sensibilidade Wq × λ ──────────────────────────────────────
+function graficoSensibilidade(canvas){
+  const ctx = canvas.getContext("2d");
+  const W=canvas.width, H=canvas.height, padL=56, padB=44, padT=36, padR=20;
+  const mu = estado.mu;
+
+  // Calcular curvas para cada c
+  const STEPS = 200;
+  const lamMax = 0.985 * 1 * mu;  // até ρ=0.985 para M/M/1
+  const lamMin = 0.3;
+
+  const curvas = [1,2,3].map(c=>{
+    const pts = [];
+    for(let i=0; i<=STEPS; i++){
+      const lam = lamMin + (lamMax - lamMin) * i / STEPS;
+      const t = mmcTeoria(lam, mu, c);
+      if(t) pts.push({lam, wq:t.Wq});
+    }
+    return {c, pts};
+  });
+
+  const allWq = curvas.flatMap(cv=>cv.pts.map(p=>p.wq)).filter(v=>v<50);
+  const maxWq = Math.max(...allWq, 1);
+
+  ctx.clearRect(0,0,W,H); ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,H);
+
+  // grade horizontal
+  const nGrid=5;
+  for(let i=0;i<=nGrid;i++){
+    const v = maxWq * i / nGrid;
+    const y = H-padB - (v/maxWq)*(H-padB-padT);
+    ctx.strokeStyle="#e4e9ef"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(W-padR,y); ctx.stroke();
+    ctx.fillStyle="#9aa7b3"; ctx.font="600 11px IBM Plex Mono,monospace";
+    ctx.textAlign="right";
+    ctx.fillText(fmt(v,1), padL-6, y+4);
+  }
+
+  // grade vertical
+  const nGridX=6;
+  for(let i=0;i<=nGridX;i++){
+    const lam = lamMin + (lamMax-lamMin)*i/nGridX;
+    const x = padL + (lam-lamMin)/(lamMax-lamMin)*(W-padL-padR);
+    ctx.strokeStyle="#e4e9ef"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,padT); ctx.lineTo(x,H-padB); ctx.stroke();
+    ctx.fillStyle="#9aa7b3"; ctx.font="600 11px IBM Plex Mono,monospace";
+    ctx.textAlign="center";
+    ctx.fillText(fmt(lam,2), x, H-padB+16);
+  }
+
+  // eixos
+  ctx.strokeStyle="#cfd6de"; ctx.lineWidth=1.5;
+  ctx.beginPath();
+  ctx.moveTo(padL,padT); ctx.lineTo(padL,H-padB); ctx.lineTo(W-padR,H-padB);
+  ctx.stroke();
+
+  // título eixos
+  ctx.fillStyle="#5e6b78"; ctx.font="600 12px IBM Plex Mono,monospace";
+  ctx.textAlign="center";
+  ctx.fillText("λ (clientes/min)", padL+(W-padL-padR)/2, H-4);
+  ctx.save();
+  ctx.translate(14, padT+(H-padB-padT)/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.fillText("Wq (min)", 0, 0);
+  ctx.restore();
+
+  // curvas teóricas M/M/1, M/M/2, M/M/3
+  const coresCurvas = {1:CENARIOS[0].cor, 2:CENARIOS[1].cor, 3:"#888"};
+  [1,2,3].forEach(c=>{
+    const {pts} = curvas.find(cv=>cv.c===c);
+    ctx.strokeStyle=coresCurvas[c]; ctx.lineWidth= c===3 ? 1.5 : 2.5;
+    if(c===3){ ctx.setLineDash([4,4]); } else { ctx.setLineDash([]); }
+    ctx.beginPath();
+    pts.forEach((p,i)=>{
+      if(p.wq > maxWq*1.05) return;
+      const x = padL + (p.lam-lamMin)/(lamMax-lamMin)*(W-padL-padR);
+      const y = H-padB - (p.wq/maxWq)*(H-padB-padT);
+      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // rótulo no final da curva
+    const vis = pts.filter(p=>p.wq<=maxWq);
+    if(vis.length>0){
+      const last = vis[vis.length-1];
+      const x = padL + (last.lam-lamMin)/(lamMax-lamMin)*(W-padL-padR);
+      const y = H-padB - (last.wq/maxWq)*(H-padB-padT);
+      ctx.fillStyle=coresCurvas[c]; ctx.font="700 11px IBM Plex Mono,monospace";
+      ctx.textAlign="left";
+      ctx.fillText("M/M/"+c, x+5, Math.max(padT+10, y));
+    }
+  });
+
+  // pontos dos cenários na curva M/M/c correspondente
+  // Cenário 1: M/M/1 em λ; Cenário 2: M/M/2 em λ; Cenário 3: M/M/1 em λ×1.3
+  const pontosCen = [
+    {cCurva:1, lam:estado.lambda,       cor:CENARIOS[0].cor},
+    {cCurva:2, lam:estado.lambda,       cor:CENARIOS[1].cor},
+    {cCurva:1, lam:estado.lambda*1.3,   cor:CENARIOS[2].cor},
+  ];
+  pontosCen.forEach(({cCurva, lam, cor})=>{
+    const t = mmcTeoria(lam, mu, cCurva);
+    if(!t || t.Wq > maxWq) return;
+    if(lam < lamMin || lam > lamMax) return;
+    const x = padL + (lam-lamMin)/(lamMax-lamMin)*(W-padL-padR);
+    const y = H-padB - (t.Wq/maxWq)*(H-padB-padT);
+    ctx.strokeStyle=cor; ctx.fillStyle="#fff"; ctx.lineWidth=2.5;
+    ctx.beginPath();
+    ctx.moveTo(x-6,y-6); ctx.lineTo(x+6,y+6);
+    ctx.moveTo(x+6,y-6); ctx.lineTo(x-6,y+6);
+    ctx.stroke();
+  });
+
+  // título
+  ctx.fillStyle="#5e6b78"; ctx.font="600 12px IBM Plex Mono,monospace";
+  ctx.textAlign="left";
+  ctx.fillText(
+    "Wq (min) — Erlang-C teórico  |  ✕ = pontos dos cenários  |  tracejado = M/M/3 (ref.)",
+    padL, 22);
+}
+
+function preencherTabela(){
+  document.getElementById("tbody").innerHTML = estado.resultados.map(r=>{
+    const t = r.teoria;
+    const wqT = t ? fmt(t.Wq,3) : "—";
+    const LqT = t ? fmt(t.Lq,2) : "—";
+    const Pw  = t ? fmtP(t.Pw)+"%" : "—";
+    const dWq = t ? fmt(Math.abs(r.wq-t.Wq)/t.Wq*100,1)+"%" : "—";
+    const lamLabel = r.lamMult !== 1.0
+      ? fmt(r.lam,3)+" <span style='color:var(--c3);font-size:11px'>(+30%)</span>"
+      : fmt(r.lam,3);
+    return `<tr>
+      <td class="scn" style="border-left:3px solid ${r.cor}">${r.nome}</td>
+      <td>${fmt(r.rho,2)}</td>
+      <td>${lamLabel}</td>
+      <td>${fmt(r.atendidos,0)}</td>
+      <td>${fmt(r.wq,3)} <span style="color:var(--muted);font-size:11px">±${fmt(r.wq_std,3)}</span></td>
+      <td class="teo">${wqT}</td>
+      <td class="delta">${dWq}</td>
+      <td>${fmt(r.Lq,2)} <span style="color:var(--muted);font-size:11px">±${fmt(r.Lq_std,2)}</span></td>
+      <td class="teo">${LqT}</td>
+      <td>${Pw}</td>
+    </tr>`;
+  }).join("");
+}
+
+// ── Simulação esquemática ─────────────────────────────────────────────────
+let timer = null;
+function reiniciarSim(){
+  if(timer) clearInterval(timer);
+  const cont = document.getElementById("lanes");
+  cont.innerHTML = "";
+  const tServicoTicks = Math.max(2, Math.round((1/estado.mu)*60/2));
+
+  const pistas = CENARIOS.map(cen=>{
+    const lam = estado.lambda * cen.lamMult;
+    const tChegadaTicks = Math.max(1, (1/lam)*60/2);
+    const rho = lam/(cen.c*estado.mu);
+    const labelExtra = cen.lamMult !== 1.0 ? ` <small style="font-size:10px">(λ×1,3)</small>` : "";
+    const lane = document.createElement("div"); lane.className="lane";
+    lane.innerHTML = `
+      <div class="lane-head">
+        <span class="lane-tag" style="background:${cen.cor}">Cen. ${cen.idx} — ${cen.nome}</span>
+        <span class="stat" data-r="clock">t = <b>00:00</b></span>
+        <span class="stat" data-r="fila">fila = <b>0</b></span>
+        <span class="stat" data-r="serv">atendidos = <b>0</b></span>
+        <span class="stat" data-r="rho">ρ = <b>${fmt(rho,2)}</b>${labelExtra}</span>
+      </div>
+      <div class="lane-body">
+        <div class="qzone"><span class="qlabel">Fila de espera (FIFO)</span><div class="qtokens" data-r="q"></div></div>
+        <div class="servers" data-r="srv"></div>
+      </div>`;
+    cont.appendChild(lane);
+    return {
+      c:cen.c, cor:cen.cor, tChegadaTicks, lane,
+      clock: lane.querySelector('[data-r="clock"] b'),
+      fila:  lane.querySelector('[data-r="fila"] b'),
+      serv:  lane.querySelector('[data-r="serv"] b'),
+      q:     lane.querySelector('[data-r="q"]'),
+      srvZone: lane.querySelector('[data-r="srv"]'),
+      servers: Array.from({length:cen.c},()=>({rest:0,total:1,ocupado:false,id:null})),
+      espera:[], tick:0, atendidos:0, nextId:1
+    };
+  });
+
+  function iconePessoa(cor, id){
+    const tk = document.createElement("span"); tk.className="token";
+    tk.dataset.id = id; tk.title = "Cliente "+id;
+    tk.innerHTML =
+      `<svg width="16" height="20" viewBox="0 0 16 20" fill="${cor}" xmlns="http://www.w3.org/2000/svg">`+
+      `<circle cx="8" cy="4.2" r="3.6"/>`+
+      `<path d="M1.5 19c0-3.9 2.9-7 6.5-7s6.5 3.1 6.5 7v0.5H1.5z"/></svg>`+
+      `<span class="tid">${id>999?"":id}</span>`;
+    return tk;
+  }
+
+  function render(p){
+    const min = Math.floor(p.tick*2/60), seg = (p.tick*2)%60;
+    p.clock.textContent = String(min).padStart(2,"0")+":"+String(seg).padStart(2,"0");
+    p.fila.textContent  = p.espera.length;
+    p.serv.textContent  = p.atendidos;
+
+    const vis = p.espera.slice(0,24).map(String);
+    Array.from(p.q.querySelectorAll(".token")).forEach(node=>{
+      if(!vis.includes(node.dataset.id)) node.remove();
+    });
+    let anterior = null;
+    vis.forEach(id=>{
+      let node = p.q.querySelector(`.token[data-id="${id}"]`);
+      if(!node) node = iconePessoa(p.cor, id);
+      const alvo = anterior ? anterior.nextSibling : p.q.firstChild;
+      if(node !== alvo) p.q.insertBefore(node, alvo);
+      anterior = node;
+    });
+    if(!p.qMore){ p.qMore=document.createElement("span"); p.qMore.className="more"; }
+    if(p.espera.length>vis.length){
+      p.qMore.textContent = "+"+(p.espera.length-vis.length);
+      p.q.appendChild(p.qMore);
+    } else if(p.qMore.parentNode){ p.qMore.remove(); }
+
+    if(!p.srvNodes){
+      p.srvNodes=[];
+      for(let i=0;i<p.c;i++){
+        const div=document.createElement("div"); div.className="srv";
+        div.innerHTML=`<div class="stop"><span>Posto ${i+1}</span><span class="st"></span></div>
+          <div class="bar"><div class="fill" style="background:${p.cor}"></div></div>`;
+        p.srvZone.appendChild(div);
+        p.srvNodes.push({div, st:div.querySelector(".st"), fill:div.querySelector(".fill")});
+      }
+    }
+    for(let i=0;i<p.c;i++){
+      const s=p.servers[i], n=p.srvNodes[i];
+      n.st.textContent = s.ocupado ? "atendendo" : "livre";
+      const pct = s.ocupado ? Math.round((1-s.rest/s.total)*100) : 0;
+      n.fill.style.width = pct+"%";
+    }
+  }
+
+  function step(p){
+    p.tick++;
+    if(p.tick>=1800){
+      p.tick=0; p.espera.length=0; p.atendidos=0; p.nextId=1;
+      p.servers.forEach(s=>{s.rest=0;s.ocupado=false;s.id=null;});
+    }
+    if(Math.random() < 1/p.tChegadaTicks) p.espera.push(p.nextId++);
+    for(let i=0;i<p.c;i++){
+      const s=p.servers[i];
+      if(s.ocupado){
+        s.rest--;
+        if(s.rest<=0){ s.ocupado=false; s.id=null; p.atendidos++; }
+      }
+      if(!s.ocupado && p.espera.length){
+        s.id=p.espera.shift();
+        s.total=Math.max(1,Math.round(expo(tServicoTicks)));
+        s.rest=s.total; s.ocupado=true;
+      }
+    }
+    render(p);
+  }
+
+  pistas.forEach(render);
+  timer = setInterval(()=>pistas.forEach(step), 39);
+}
+
+// ── Listeners ─────────────────────────────────────────────────────────────
+document.getElementById("lam").addEventListener("input", e=>{
+  estado.lambda=+e.target.value;
+  document.getElementById("vL").textContent=fmt(estado.lambda,3);
+});
+document.getElementById("mu").addEventListener("input", e=>{
+  estado.mu=+e.target.value;
+  document.getElementById("vM").textContent=fmt(estado.mu,3);
+});
+document.getElementById("rep").addEventListener("input", e=>{
+  estado.replicas=+e.target.value;
+  document.getElementById("vR").textContent=estado.replicas;
+});
+document.getElementById("segC").addEventListener("click", e=>{
+  if(!e.target.dataset.c) return;
+  estado.c=+e.target.dataset.c; atualizarMetricas();
+});
+document.getElementById("run").addEventListener("click", recalcular);
+
+recalcular();
+</script>
+</body>
+</html>
